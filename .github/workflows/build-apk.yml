@@ -1,4 +1,4 @@
-name: Build & Verify TurboFetch v23 APK
+name: Build & Verify TurboFetch v23 Audited Master APK
 
 on:
   push:
@@ -8,12 +8,25 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip TurboFetch v23 Project
-        run: unzip -o TurboFetch-v23-AuditedMaster-Android.zip
+      - name: Unzip latest project bundle
+        run: |
+          unzip -o TurboFetch-v23-AuditedMaster-Android.zip -d .
+          ls -la app/src/main/java/com/turbofetch/ultra/engine/HttpPhase1Core.kt
+
+      - name: Guard - stale zip detection
+        run: |
+          CORE=app/src/main/java/com/turbofetch/ultra/engine/HttpPhase1Core.kt
+          [ -f "$CORE" ] || { echo "STALE ZIP: HttpPhase1Core.kt missing"; exit 1; }
+          grep -q "onCancelling = true" "$CORE" || { echo "STALE ZIP"; exit 1; }
+          grep -q "payloadComplete" app/src/main/java/com/turbofetch/ultra/data/DownloadEntity.kt || { echo "STALE ZIP"; exit 1; }
+          grep -q "MIGRATION_1_2" app/src/main/java/com/turbofetch/ultra/data/AppDatabase.kt || { echo "STALE ZIP"; exit 1; }
+          grep -q "verifyFullSegmentCoverage" "$CORE" || { echo "STALE ZIP"; exit 1; }
+          echo "Phase 1 markers present - building NEW code"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -26,7 +39,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Run 10 Unit & Integration Tests
+      - name: Run Phase 1 Audited JUnit 4 Suite (30 Tests)
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build Debug & Release APKs
